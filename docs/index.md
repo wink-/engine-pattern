@@ -8,7 +8,7 @@ description: "Knowledge bundle for engine-pattern: architecture, plan, findings,
 
 * [Architecture](architecture.md) - System overview, components, data flow, and boundaries.
 * [Plan](plan.md) - Execution-ready plan (v2): M0 browser preflight, minimal hybrid fixture, H1-H7 gates, A-vs-B seeded-fault decision test, and H5 cost benchmark.
-* [Browser Preflight](browser-preflight.md) - Pinned user-space `chrome-headless-shell` provenance, checksums, and M0 3/3 sandboxed preflight result (blocked on the lab host).
+* [Browser Preflight](browser-preflight.md) - Pinned user-space `chrome-headless-shell` provenance, checksums, and M0 sandboxed preflight result (blocked on the lab host; verified 3/3 on GitHub Actions ubuntu-22.04 with explicit SwiftShader).
 * [ADR: Plugins & Script Layer](adr-plugins.md) - H6 decision record: no plugin code or Psychoscript spike in v0; replay is allowlisted data only; revisit criteria for third-party plugins.
 
 Change history is in [log.md](log.md).
