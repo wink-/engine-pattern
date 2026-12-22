@@ -1,0 +1,17 @@
+version: 1
+project: engine-pattern
+# Target definitions only. NEVER put passwords, tokens, keys, or live data here.
+targets:
+  staging:
+    host: null
+    method: manual
+    healthcheck: null
+    requires_approval: false
+  production:
+    host: null
+    method: manual
+    healthcheck: null
+    requires_approval: true
+rollback:
+  method: redeploy_previous_tag
+  notes: "Document exact rollback commands here."

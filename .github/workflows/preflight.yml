@@ -1,0 +1,71 @@
+name: Preflight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/preflight.yml"
+      - "src/cli/**"
+      - "src/preflight/**"
+      - "scripts/lab.sh"
+      - "docs/browser-preflight.md"
+  pull_request:
+    paths:
+      - ".github/workflows/preflight.yml"
+      - "src/cli/**"
+      - "src/preflight/**"
+      - "scripts/lab.sh"
+      - "docs/browser-preflight.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Download pinned chrome-headless-shell (linux64)
+        run: |
+          set -euo pipefail
+          VERSION="159.0.8154.112"
+          URL="https://storage.googleapis.com/chrome-for-testing-public/${VERSION}/linux64/chrome-headless-shell-linux64.zip"
+          DEST="$HOME/.cache/engine-pattern-browser"
+          mkdir -p "$DEST"
+          curl -fsSL -o "$RUNNER_TEMP/chrome-headless-shell-linux64.zip" "$URL"
+          echo "698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802  $RUNNER_TEMP/chrome-headless-shell-linux64.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/chrome-headless-shell-linux64.zip" -d "$DEST"
+          BIN="$DEST/chrome-headless-shell-linux64/chrome-headless-shell"
+          chmod +x "$BIN"
+          "$BIN" --version
+          echo "ENGINE_PATTERN_BROWSER=$BIN" >> "$GITHUB_ENV"
+      - name: Run M0 sandboxed browser preflight
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/opencode
+          set +e
+          TMPDIR=/tmp/opencode python3 src/cli/preflight.py --runs 3 --out preflight-report.json | tee preflight-report.json
+          code=${PIPESTATUS[0]}
+          exit "$code"
+      - name: Summarize preflight
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("preflight-report.json")
+          if not p.is_file():
+              print("No preflight report produced")
+              raise SystemExit(0)
+          r = json.loads(p.read_text())
+          print("status:", r.get("status"))
+          print("binary_sha256:", r.get("binary_sha256"))
+          for name, prof in (r.get("profiles") or {}).items():
+              print(f"{name}: {prof.get('passed')}/{prof.get('total')} all_passed={prof.get('all_passed')} rgba_identical={prof.get('rgba_hashes_identical')} png_identical={prof.get('png_hashes_identical')}")
+              for i, run in enumerate(prof.get("runs", []), 1):
+                  print(f"  run {i}: ok={run.get('ok')} error={run.get('error')}")
+          PY

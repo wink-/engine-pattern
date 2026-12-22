@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>engine-pattern M0 Preflight</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main>
+    <h1>engine-pattern M0 Preflight</h1>
+    <div class="controls">
+      <button id="btn-check" type="button">Check Pose</button>
+      <label for="slider-angle">Hinge Angle</label>
+      <input id="slider-angle" type="range" min="0" max="90" value="45" aria-valuetext="45 deg">
+    </div>
+    <p id="status" role="status">Initializing WebGL2 preflight...</p>
+    <canvas id="gl-canvas" width="256" height="256" role="img" aria-label="WebGL2 preflight two-color surface"></canvas>
+  </main>
+  <script src="/preflight.js"></script>
+</body>
+</html>

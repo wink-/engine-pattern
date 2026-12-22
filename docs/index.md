@@ -1,0 +1,14 @@
+---
+okf_version: "0.3"
+title: "engine-pattern documentation"
+description: "Knowledge bundle for engine-pattern: architecture, plan, findings, and decision records."
+---
+
+# engine-pattern Documentation
+
+* [Architecture](architecture.md) - System overview, components, data flow, and boundaries.
+* [Plan](plan.md) - Execution-ready plan (v2): M0 browser preflight, minimal hybrid fixture, H1-H7 gates, A-vs-B seeded-fault decision test, and H5 cost benchmark.
+* [Browser Preflight](browser-preflight.md) - Pinned user-space `chrome-headless-shell` provenance, checksums, and M0 3/3 sandboxed preflight result (blocked on the lab host).
+* [ADR: Plugins & Script Layer](adr-plugins.md) - H6 decision record: no plugin code or Psychoscript spike in v0; replay is allowlisted data only; revisit criteria for third-party plugins.
+
+Change history is in [log.md](log.md).
