@@ -1,6 +1,7 @@
 # Documentation Update Log
 
 ## 2026-12-22
+* **Adoption brief**: Added [cad-workshop-adoption-brief.md](cad-workshop-adoption-brief.md) (OKF Guide): Slice 1 declared-precision motion conflict comparison with reproduction at cad-workshop main d73921e (motion.js:104 raw `u` vs six-decimal intervals at motion.py:238-239; 0.5x from .310 + 27 ticks → .3599999999999993 misses `.36`; 16/32 boundary arrivals in Bun fixture; suggested `Math.round(u*1e6)/1e6` comparison + tests); Slice 2 joined state/RGBA/AX browser tests with seeded-fault self-check, DOM-is-the-mirror accessibility notes (Chromium 159 range `aria-valuetext` quirk, square corners for pinned PNGs) and ubuntu-22.04 sandboxed CI runner. No cad-workshop changes made.
 * **CI Preflight (GitHub Actions ubuntu-22.04)**: Public repo created; `.github/workflows/preflight.yml` downloads pinned `chrome-headless-shell` `159.0.8154.112` (`linux64`, SHA-256 verified) and runs M0 preflight. `ubuntu-latest` blocked (`No usable sandbox!`, AppArmor userns restriction); `ubuntu-22.04` with explicit ANGLE/SwiftShader passes **3/3** fresh sandboxed launches (WebGL2 + two-color readback, composited PNG, browser AX tree; RGBA and PNG hashes identical). Updated [browser-preflight.md](browser-preflight.md); fixed AX `image` role check for `<canvas role="img">`.
 
 ## 2026-12-22
