@@ -303,10 +303,13 @@ def run_h2_suite(binary: Path, base_url: str, tmp_base: Path) -> dict:
             min_x = min_y = 10**9
             max_x = max_y = -1
             buf_a, buf_b = a["_whole_rgba"], b["_whole_rgba"]
+            samples = []
             for i in range(0, len(buf_a), 4):
                 if buf_a[i : i + 3] != buf_b[i : i + 3]:
                     px = (i // 4) % w_img
                     py = (i // 4) // w_img
+                    if len(samples) < 5:
+                        samples.append([px, py, list(buf_a[i : i + 3]), list(buf_b[i : i + 3])])
                     if px < min_x:
                         min_x = px
                     if py < min_y:
@@ -316,6 +319,8 @@ def run_h2_suite(binary: Path, base_url: str, tmp_base: Path) -> dict:
                     if py > max_y:
                         max_y = py
             bbox = [min_x, min_y, max_x, max_y]
+        else:
+            samples = []
         per_checkpoint_two_run.append(
             {
                 "checkpoint": a["checkpoint"],
@@ -325,6 +330,7 @@ def run_h2_suite(binary: Path, base_url: str, tmp_base: Path) -> dict:
                 "png_equal": a["whole_png_sha256"] == b["whole_png_sha256"],
                 "whole_diff_pixels": wdiff,
                 "whole_diff_bbox": bbox,
+                "whole_diff_samples": samples,
             }
         )
     none_blank = all(not c["scene_crop_blank"] and not c["whole_blank"] for c in cp1)
@@ -474,7 +480,16 @@ def run_h3_suite(binary: Path, base_url: str, tmp_base: Path) -> dict:
         cdp.press_arrow("Left")
         cdp.drain(0.05)
         progress_after_left = cdp.evaluate("window.__ENGINE__.getState().progress")
-        ax_nodes = _index_ax_tree(cdp.send("Accessibility.getFullAXTree").get("nodes") or [])
+        raw_ax_nodes = cdp.send("Accessibility.getFullAXTree").get("nodes") or []
+        ax_nodes = _index_ax_tree(raw_ax_nodes)
+        slider_raw_ax = next(
+            (n for n in raw_ax_nodes if (n.get("role") or {}).get("value") == "slider"),
+            None,
+        )
+        details["slider_raw_ax"] = slider_raw_ax
+        details["slider_dom_aria_valuetext"] = cdp.evaluate(
+            "document.getElementById('ctrl-scrubber').getAttribute('aria-valuetext')"
+        )
         slider_ax = next((n for n in ax_nodes if n["role"] == "slider" and n["name"] == "Leaf fold angle"), None)
         checks["arrow_scrubber_and_ax_valuetext"] = bool(
             progress_after_right == 5 * 27

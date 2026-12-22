@@ -124,6 +124,8 @@ jobs:
                   elif name == "h3":
                       print("  checks:", json.dumps(s.get("checks"), indent=2))
                       print("  slider_ax:", s.get("details", {}).get("slider_ax"))
+                      print("  slider_dom_aria_valuetext:", s.get("details", {}).get("slider_dom_aria_valuetext"))
+                      print("  slider_raw_ax:", json.dumps(s.get("details", {}).get("slider_raw_ax")))
                       print("  errors:", s.get("details", {}).get("exceptions"), s.get("details", {}).get("console_errors"), s.get("details", {}).get("http_errors"))
                   elif name == "h7":
                       print("  decision:", s.get("decision"), "detected:", s.get("arm_a_detected"), "/", s.get("seeded_total"), "false_alarms:", s.get("clean_false_alarms"), "/", s.get("clean_runs"))
