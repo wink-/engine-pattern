@@ -17,11 +17,13 @@ Bounded browser replay/accessibility experiment: after review, this project test
 
 ## Purpose
 
-The trigger was Anomaly's Rune/opencode-rune single-WebGPU-canvas app. the architecture review (2026-12-21) changed the call:
+The trigger was Anomaly's Rune/opencode-rune single-WebGPU-canvas app; the architecture review (2026-12-21) changed the call:
 
 - Public `cad-workshop` `main` already has vendored Three.js 0.174, fixed-step motion, a CDP capture helper and repeated-PNG/WebM tests; Rune's own pinned web shell uses DOM forms and a DOM accessibility mirror. Rebuilding a UI engine here would mostly duplicate existing pieces.
 - The cheapest real question is a **bounded replay/decision experiment** on a small synthetic hybrid fixture (native DOM controls + WebGL2 scene), with a data-only floating-point boundary regression inspired by a cad-workshop motion slider edge (reproducible can still be wrong: at 0.5×, `.310` + 27 ticks gives `.3599999999999993`, slider shows 360, inclusive `.36` conflict missed; 16/32 exact positive boundary arrivals missed in a Bun arithmetic fixture).
 - Keep native DOM editing and accessibility; borrow stable identities, inspectable frames, replay and headless parity from the engine world; adopt only what catches a failure our current tools miss.
+
+The fixture is synthetic and domain-neutral: `cad-workshop` Studio is the first reference adopter, not the boundary of the pattern. The same state boundary, DOM mirror/AX checks, deterministic capture and cost floor apply to any browser app with a canvas or animated surface; adopters bring their own scene/state adapter.
 
 ## Scope (per architecture review, amended 2026-12-21)
 
