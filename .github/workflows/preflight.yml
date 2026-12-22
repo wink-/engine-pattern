@@ -1,21 +1,23 @@
-name: Preflight
+name: Preflight and Evaluation
 
 on:
   push:
     branches: [main]
     paths:
       - ".github/workflows/preflight.yml"
-      - "src/cli/**"
-      - "src/preflight/**"
-      - "scripts/lab.sh"
-      - "docs/browser-preflight.md"
+      - "src/**"
+      - "vendor/**"
+      - "scripts/**"
+      - "eval/**"
+      - "docs/**"
   pull_request:
     paths:
       - ".github/workflows/preflight.yml"
-      - "src/cli/**"
-      - "src/preflight/**"
-      - "scripts/lab.sh"
-      - "docs/browser-preflight.md"
+      - "src/**"
+      - "vendor/**"
+      - "scripts/**"
+      - "eval/**"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -48,10 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/opencode
-          set +e
-          TMPDIR=/tmp/opencode python3 src/cli/preflight.py --runs 3 --out preflight-report.json | tee preflight-report.json
-          code=${PIPESTATUS[0]}
-          exit "$code"
+          TMPDIR=/tmp/opencode python3 src/cli/preflight.py --runs 3 --out preflight-report.json >/dev/null
       - name: Summarize preflight
         if: always()
         run: |
@@ -68,4 +67,74 @@ jobs:
               print(f"{name}: {prof.get('passed')}/{prof.get('total')} all_passed={prof.get('all_passed')} rgba_identical={prof.get('rgba_hashes_identical')} png_identical={prof.get('png_hashes_identical')}")
               for i, run in enumerate(prof.get("runs", []), 1):
                   print(f"  run {i}: ok={run.get('ok')} error={run.get('error')}")
+          PY
+
+  evaluate:
+    runs-on: ubuntu-22.04
+    needs: preflight
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+      - name: Download pinned chrome-headless-shell (linux64)
+        run: |
+          set -euo pipefail
+          VERSION="159.0.8154.112"
+          URL="https://storage.googleapis.com/chrome-for-testing-public/${VERSION}/linux64/chrome-headless-shell-linux64.zip"
+          DEST="$HOME/.cache/engine-pattern-browser"
+          mkdir -p "$DEST"
+          curl -fsSL -o "$RUNNER_TEMP/chrome-headless-shell-linux64.zip" "$URL"
+          echo "698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802  $RUNNER_TEMP/chrome-headless-shell-linux64.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/chrome-headless-shell-linux64.zip" -d "$DEST"
+          BIN="$DEST/chrome-headless-shell-linux64/chrome-headless-shell"
+          chmod +x "$BIN"
+          "$BIN" --version
+          echo "ENGINE_PATTERN_BROWSER=$BIN" >> "$GITHUB_ENV"
+      - name: Run full objective evaluation (H1, H2, H3, H5, H7)
+        env:
+          CI: "true"
+          TMPDIR: /tmp/opencode
+          HARNESS_OUT: /tmp/opencode/harness-report.json
+          PREFLIGHT_OUT: /tmp/opencode/preflight-report.json
+          BENCH_OUT: /tmp/opencode/bench-report.json
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/opencode
+          bash eval/evaluate.sh
+      - name: Print H2/H3/H7 and H5 evidence summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          hp = pathlib.Path("/tmp/opencode/harness-report.json")
+          if hp.is_file():
+              h = json.loads(hp.read_text())
+              print("=== HARNESS SUMMARY ===")
+              print("status:", h.get("status"), "elapsed_s:", h.get("elapsed_s"))
+              for name, s in (h.get("suites") or {}).items():
+                  print(f"suite {name}: ok={s.get('ok')}")
+                  if name == "h2":
+                      for k in ("browser_version", "webgl_info", "webgpu_status", "two_run_state_equal", "two_run_crop_rgba_equal", "two_run_whole_rgba_equal", "two_run_png_equal", "none_blank", "non_frozen", "pose_diff_pixels", "precision_live_ok", "pointer_pick_ok", "max_landmark_drift_px", "errors"):
+                          print(" ", k, ":", s.get(k))
+                  elif name == "h3":
+                      print("  checks:", json.dumps(s.get("checks"), indent=2))
+                      print("  errors:", s.get("details", {}).get("exceptions"), s.get("details", {}).get("console_errors"), s.get("details", {}).get("http_errors"))
+                  elif name == "h7":
+                      print("  decision:", s.get("decision"), "detected:", s.get("arm_a_detected"), "/", s.get("seeded_total"), "false_alarms:", s.get("clean_false_alarms"), "/", s.get("clean_runs"))
+                      for sr in s.get("seeded_results", []):
+                          print("  fault:", sr.get("fault"), "matched:", sr.get("matched_bar"), "cp:", sr.get("first_bad_checkpoint"), "id:", sr.get("affected_id"))
+          bp = pathlib.Path("/tmp/opencode/bench-report.json")
+          if bp.is_file():
+              b = json.loads(bp.read_text())
+              print("=== BENCHMARK SUMMARY ===")
+              print("status:", b.get("status"))
+              print("host:", json.dumps(b.get("host")))
+              print("artifact_bytes:", json.dumps(b.get("artifact_bytes")))
+              print("summary:", json.dumps(b.get("summary"), indent=2))
+              print("checks:", json.dumps(b.get("checks")))
           PY
