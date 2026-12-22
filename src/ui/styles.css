@@ -48,7 +48,7 @@ body {
   font-size: 12px;
   font-weight: 600;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--surface);
 }
 
@@ -72,7 +72,7 @@ body {
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 0;
 }
 
 .control-row {
@@ -101,7 +101,7 @@ button, select, input[type="range"] {
 button {
   padding: 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 0;
   background: var(--bg);
   color: var(--ink);
   cursor: pointer;
@@ -139,7 +139,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 
 .conflict-ok {
   padding: 4px 6px;
-  border-radius: 4px;
+  border-radius: 0;
   border: 1px solid var(--ok-ink);
   background: var(--ok-bg);
   color: var(--ok-ink);
@@ -148,7 +148,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 
 .conflict-active {
   padding: 4px 6px;
-  border-radius: 4px;
+  border-radius: 0;
   border: 2px solid var(--warn-ink);
   background: var(--warn-bg);
   color: var(--warn-ink);

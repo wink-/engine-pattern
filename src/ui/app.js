@@ -37,6 +37,7 @@ const els = {
   playBtn: document.getElementById("ctrl-play"),
   speedSelect: document.getElementById("ctrl-speed"),
   scrubber: document.getElementById("ctrl-scrubber"),
+  scrubberAngleLabel: document.getElementById("scrubber-angle-label"),
   camIsoBtn: document.getElementById("ctrl-cam-iso"),
   camSideBtn: document.getElementById("ctrl-cam-side"),
   inspectorSelection: document.getElementById("inspector-selection"),
@@ -110,6 +111,9 @@ function projectDom(state, geometry, conflicts) {
   // H7 seeded fault 3: stale accessible name/value on scrubber
   if (!faultStaleAx || !axInitialized) {
     els.scrubber.setAttribute("aria-valuetext", `${angleText} (slider ${sliderVal} of 1000)`);
+    if (els.scrubberAngleLabel) {
+      els.scrubberAngleLabel.textContent = angleText;
+    }
     axInitialized = true;
   }
 

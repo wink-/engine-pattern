@@ -95,7 +95,10 @@ def _join_dom_and_ax(dom_tree: dict, ax_nodes: list[dict]) -> dict:
         for ax in ax_nodes:
             if want_role and ax["role"] != want_role:
                 continue
-            if want_name is not None and ax["name"] != want_name:
+            if cid == "ctrl-scrubber":
+                if not str(ax["name"] or "").startswith("Leaf fold angle"):
+                    continue
+            elif want_name is not None and ax["name"] != want_name:
                 continue
             if cid == "ctrl-play" and ax["name"] not in ("Play", "Pause"):
                 continue
@@ -490,12 +493,18 @@ def run_h3_suite(binary: Path, base_url: str, tmp_base: Path) -> dict:
         details["slider_dom_aria_valuetext"] = cdp.evaluate(
             "document.getElementById('ctrl-scrubber').getAttribute('aria-valuetext')"
         )
-        slider_ax = next((n for n in ax_nodes if n["role"] == "slider" and n["name"] == "Leaf fold angle"), None)
+        slider_dom_vt = details["slider_dom_aria_valuetext"] or ""
+        slider_ax = next(
+            (n for n in ax_nodes if n["role"] == "slider" and str(n["name"] or "").startswith("Leaf fold angle")),
+            None,
+        )
         checks["arrow_scrubber_and_ax_valuetext"] = bool(
             progress_after_right == 5 * 27
             and progress_after_left == 4 * 27
+            and "0.4 deg" in slider_dom_vt
             and slider_ax is not None
-            and "deg" in str(slider_ax.get("valuetext") or "")
+            and slider_ax.get("value") == 4
+            and "0.4 deg" in str(slider_ax.get("name") or "")
             and cdp.evaluate("document.activeElement.id") == "ctrl-scrubber"
         )
 
@@ -727,18 +736,24 @@ def _run_arm_a_diagnostic(
                 }
             )
 
-        # Check browser AX slider valuetext matches committed 45.0 deg angle
+        # Check browser AX accessible name + DOM aria-valuetext match committed 45.0 deg angle
         scrubber_entry = next(
             (c for c in cp2["tree"]["joined_controls"] if c["id"] == "ctrl-scrubber"),
             None,
         )
-        ax_vt = (scrubber_entry.get("ax") or {}).get("valuetext") if scrubber_entry else None
-        if ax_vt is None or "45.0 deg" not in str(ax_vt):
+        ax_name = (scrubber_entry.get("ax") or {}).get("name") if scrubber_entry else None
+        dom_vt = scrubber_entry.get("dom_aria_valuetext") if scrubber_entry else None
+        if (
+            ax_name is None
+            or "45.0 deg" not in str(ax_name)
+            or dom_vt is None
+            or "45.0 deg" not in str(dom_vt)
+        ):
             findings.append(
                 {
                     "checkpoint": "c2_pose_13500",
                     "affected_id": "ctrl-scrubber",
-                    "reason": f"stale accessible valuetext on ctrl-scrubber: expected '45.0 deg', got {ax_vt!r}",
+                    "reason": f"stale accessible name/valuetext on ctrl-scrubber: expected '45.0 deg', got ax_name={ax_name!r} aria_valuetext={dom_vt!r}",
                 }
             )
 
