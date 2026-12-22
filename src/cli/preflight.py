@@ -139,13 +139,13 @@ def _extract_ax_summary(ax_nodes: list[dict]) -> dict:
         value = (node.get("value") or {}).get("value")
         props = {p.get("name"): (p.get("value") or {}).get("value") for p in node.get("properties") or []}
         key = f"{role}:{name}"
-        if role in ("heading", "button", "slider", "img", "status") and name:
+        if role in ("heading", "button", "slider", "img", "image", "status") and name:
             found[key] = {"role": role, "name": name, "value": value, "valuetext": props.get("valuetext")}
     expected = {
         "heading": "heading:engine-pattern M0 Preflight" in found,
         "button": "button:Check Pose" in found,
         "slider": "slider:Hinge Angle" in found,
-        "canvas_img": "img:WebGL2 preflight two-color surface" in found,
+        "canvas_img": any(f"{r}:WebGL2 preflight two-color surface" in found for r in ("img", "image")),
     }
     return {
         "node_count": len(ax_nodes),
