@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.server
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -18,6 +20,14 @@ import urllib.request
 from pathlib import Path
 
 _DEFAULT_CACHE_DIR = Path.home() / ".cache" / "engine-pattern-browser"
+
+EXPLICIT_SWIFTSHADER_FLAGS = (
+    "--use-gl=angle",
+    "--use-angle=swiftshader-webgl",
+    "--enable-unsafe-swiftshader",
+)
+
+STRICT_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
 
 
 def find_browser(explicit: str | None = None) -> Path | None:
@@ -47,7 +57,7 @@ def find_browser(explicit: str | None = None) -> Path | None:
 class CdpClient:
     """Minimal RFC 6455 loopback-only WebSocket client for Chrome DevTools Protocol."""
 
-    def __init__(self, ws_url: str, timeout: float = 15.0) -> None:
+    def __init__(self, ws_url: str, timeout: float = 20.0) -> None:
         parsed = urllib.parse.urlparse(ws_url)
         if parsed.scheme != "ws" or parsed.hostname not in ("127.0.0.1", "localhost"):
             raise ValueError(f"Refusing non-loopback CDP URL: {ws_url}")
@@ -222,14 +232,70 @@ class CdpClient:
             )
         return (res.get("result") or {}).get("value")
 
-    def wait_for(self, js_predicate: str, timeout: float = 10.0, desc: str = "condition"):
+    def wait_for(self, js_predicate: str, timeout: float = 12.0, desc: str = "condition"):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             val = self.evaluate(js_predicate)
             if val:
                 return val
-            self.drain(0.1)
+            self.drain(0.08)
         raise TimeoutError(f"Timed out waiting for {desc}")
+
+    def wait_for_paint(self) -> None:
+        """Wait for fonts ready + two animation frames so compositor reflects draw."""
+        self.evaluate(
+            "new Promise(r => (document.fonts ? document.fonts.ready : Promise.resolve())"
+            ".then(() => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))"
+        )
+
+    def dispatch_key(self, key: str, code: str, vk: int, modifiers: int = 0, text: str | None = None) -> None:
+        """Send a real Chromium keyboard event via CDP Input.dispatchKeyEvent."""
+        base = {
+            "key": key,
+            "code": code,
+            "windowsVirtualKeyCode": vk,
+            "nativeVirtualKeyCode": vk,
+            "modifiers": modifiers,
+        }
+        down = {"type": "rawKeyDown", **base}
+        if text is not None:
+            down["text"] = text
+            down["unmodifiedText"] = text
+        self.send("Input.dispatchKeyEvent", down)
+        if text is not None:
+            self.send("Input.dispatchKeyEvent", {"type": "char", **base, "text": text, "unmodifiedText": text})
+        self.send("Input.dispatchKeyEvent", {"type": "keyUp", **base})
+
+    def press_tab(self, shift: bool = False) -> None:
+        self.dispatch_key("Tab", "Tab", 9, modifiers=8 if shift else 0)
+
+    def press_arrow(self, direction: str) -> None:
+        mapping = {
+            "Right": ("ArrowRight", "ArrowRight", 39),
+            "Left": ("ArrowLeft", "ArrowLeft", 37),
+            "Up": ("ArrowUp", "ArrowUp", 38),
+            "Down": ("ArrowDown", "ArrowDown", 40),
+        }
+        key, code, vk = mapping[direction]
+        self.dispatch_key(key, code, vk)
+
+    def press_enter(self) -> None:
+        self.dispatch_key("Enter", "Enter", 13, text="\r")
+
+    def press_space(self) -> None:
+        self.dispatch_key(" ", "Space", 32, text=" ")
+
+    def click_at(self, x: float, y: float) -> None:
+        """Send a real pointer move/press/release at CSS coordinates (x, y)."""
+        self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": "none"})
+        self.send(
+            "Input.dispatchMouseEvent",
+            {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1},
+        )
+        self.send(
+            "Input.dispatchMouseEvent",
+            {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1},
+        )
 
 
 def build_launch_cmd(
@@ -256,6 +322,7 @@ def build_launch_cmd(
         "--disable-extensions",
         "--disable-background-networking",
         "--disable-sync",
+        "--lang=en-US",
         "--force-color-profile=srgb",
         "--font-render-hinting=none",
         f"--window-size={width},{height}",
@@ -264,7 +331,6 @@ def build_launch_cmd(
         *extra,
         "about:blank",
     ]
-    # Standard Chromium needs --headless=new; chrome-headless-shell is headless by default.
     if binary.name != "chrome-headless-shell" and not any(f.startswith("--headless") for f in cmd):
         cmd.insert(1, "--headless=new")
     return cmd
@@ -280,6 +346,9 @@ def launch_browser(
 ) -> tuple[subprocess.Popen, int, list[str], list[str]]:
     """Launch sandboxed Chromium/headless-shell and wait for its loopback CDP port."""
     cmd = build_launch_cmd(binary, profile_dir, extra_flags=extra_flags, width=width, height=height)
+    env = dict(os.environ)
+    env["LC_ALL"] = "C.UTF-8"
+    env["LANG"] = "en_US.UTF-8"
 
     proc = subprocess.Popen(
         cmd,
@@ -288,6 +357,7 @@ def launch_browser(
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=env,
     )
     stderr_lines: list[str] = []
 
@@ -354,3 +424,108 @@ def connect_first_page(port: int, timeout: float = 10.0) -> tuple[CdpClient, dic
     if page is None:
         raise RuntimeError(f"No CDP page target in {targets}")
     return CdpClient(page["webSocketDebuggerUrl"], timeout=timeout), version_info
+
+
+def process_tree_rss_kb(root_pid: int) -> int:
+    """Sum VmRSS (KiB) across root_pid and its Linux descendant processes via /proc."""
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return 0
+    children: dict[int, list[int]] = {}
+    rss_by_pid: dict[int, int] = {}
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        try:
+            status = (entry / "status").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        ppid = 0
+        rss = 0
+        for line in status.splitlines():
+            if line.startswith("PPid:"):
+                ppid = int(line.split()[1])
+            elif line.startswith("VmRSS:"):
+                rss = int(line.split()[1])
+        children.setdefault(ppid, []).append(pid)
+        rss_by_pid[pid] = rss
+
+    total = 0
+    stack = [root_pid]
+    seen: set[int] = set()
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        total += rss_by_pid.get(pid, 0)
+        stack.extend(children.get(pid, []))
+    return total
+
+
+class StaticRepoServer:
+    """Loopback static HTTP server for the repo root with strict CSP and ES module MIME."""
+
+    def __init__(self, root: Path, host: str = "127.0.0.1", port: int = 0) -> None:
+        self.root = root.resolve()
+        self.host = host
+        self.port = port
+        self._srv: http.server.ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+
+    def __enter__(self) -> "StaticRepoServer":
+        root_str = str(self.root)
+
+        class _Handler(http.server.SimpleHTTPRequestHandler):
+            extensions_map = {
+                **http.server.SimpleHTTPRequestHandler.extensions_map,
+                ".js": "text/javascript; charset=utf-8",
+                ".mjs": "text/javascript; charset=utf-8",
+                ".css": "text/css; charset=utf-8",
+                ".html": "text/html; charset=utf-8",
+                ".json": "application/json; charset=utf-8",
+            }
+
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, directory=root_str, **kwargs)
+
+            def do_GET(self) -> None:
+                if self.path in ("/", ""):
+                    self.send_response(302)
+                    self.send_header("Location", "/src/ui/index.html")
+                    self.end_headers()
+                    return
+                super().do_GET()
+
+            def end_headers(self) -> None:
+                self.send_header("Content-Security-Policy", STRICT_CSP)
+                self.send_header("Cache-Control", "no-store")
+                super().end_headers()
+
+            def log_message(self, format: str, *args) -> None:  # noqa: A002
+                return
+
+        class _QuietServer(http.server.ThreadingHTTPServer):
+            def handle_error(self, request, client_address) -> None:
+                exc_type = sys.exc_info()[0]
+                if exc_type in (BrokenPipeError, ConnectionResetError):
+                    return
+                super().handle_error(request, client_address)
+
+        self._srv = _QuietServer((self.host, self.port), _Handler)
+        self.port = self._srv.server_address[1]
+        self._thread = threading.Thread(target=self._srv.serve_forever, daemon=True)
+        self._thread.start()
+        return self
+
+    @property
+    def base_url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if self._srv is not None:
+            self._srv.shutdown()
+            self._srv.server_close()
+        if self._thread is not None:
+            self._thread.join(timeout=5)

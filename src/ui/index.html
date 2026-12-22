@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>engine-pattern — Hybrid Folding-Leaf Fixture</title>
+  <link rel="stylesheet" href="/src/ui/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>engine-pattern Fixture</h1>
+    <p id="renderer-status" class="badge">Renderer: Initializing…</p>
+  </header>
+
+  <main class="workspace">
+    <section class="panel" aria-label="Fixture controls">
+      <div class="control-row">
+        <label for="ctrl-part">Selected part</label>
+        <select id="ctrl-part" aria-label="Selected part">
+          <option value="">None</option>
+          <option value="base">Fixed base (base)</option>
+          <option value="hinge-pivot">Hinge pivot (hinge-pivot)</option>
+          <option value="leaf">Hinged leaf 100 mm (leaf)</option>
+        </select>
+      </div>
+
+      <div class="control-row inline-actions">
+        <button id="ctrl-play" type="button" aria-pressed="false">Play</button>
+        <label for="ctrl-speed">Speed</label>
+        <select id="ctrl-speed" aria-label="Playback speed">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="2">2x</option>
+        </select>
+      </div>
+
+      <div class="control-row">
+        <label for="ctrl-scrubber">Leaf fold angle: <span id="scrubber-angle-label">0.0 deg</span></label>
+        <input
+          id="ctrl-scrubber"
+          type="range"
+          min="0"
+          max="1000"
+          step="1"
+          value="0"
+          aria-valuetext="0.0 deg (slider 0 of 1000)"
+        >
+      </div>
+
+      <div class="control-row inline-actions" role="group" aria-label="Camera presets">
+        <button id="ctrl-cam-iso" type="button" aria-pressed="true">Iso View</button>
+        <button id="ctrl-cam-side" type="button" aria-pressed="false">Side View</button>
+      </div>
+
+      <section id="inspector" class="inspector" aria-label="Fixture inspector">
+        <h2>Inspector</h2>
+        <p id="inspector-selection">Selection: none</p>
+        <p id="inspector-pose">Angle: 0.0 deg | Progress: 0 / 27000 (0.000000) | Tip: (100.00, 0.00) mm</p>
+        <p id="conflict-status" class="conflict-ok">Status: Clear — no active synthetic conflict</p>
+      </section>
+
+      <div id="live-status" class="live-status" role="status" aria-live="polite"></div>
+    </section>
+
+    <figure class="viewport-frame">
+      <div class="canvas-stack">
+        <canvas
+          id="scene-canvas"
+          width="480"
+          height="360"
+          role="img"
+          aria-label="Synthetic folding-leaf scene illustration"
+          aria-describedby="scene-desc"
+        ></canvas>
+        <canvas
+          id="fallback-canvas"
+          width="480"
+          height="360"
+          role="img"
+          aria-label="Synthetic folding-leaf Technical 2D fallback illustration"
+          aria-describedby="scene-desc"
+          hidden
+        ></canvas>
+      </div>
+      <figcaption id="scene-desc" class="scene-desc">
+        Synthetic folding-leaf assembly: fixed base, hinge pivot, and 100 mm hinged leaf at 0.0 deg. No active synthetic conflict.
+      </figcaption>
+    </figure>
+  </main>
+
+  <script type="module" src="/src/ui/app.js"></script>
+</body>
+</html>

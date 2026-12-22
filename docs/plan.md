@@ -3,8 +3,10 @@ type: Playbook
 title: "engine-pattern technical and performance plan (v2)"
 description: "Execution-ready plan for the bounded browser replay/accessibility experiment: M0 browser preflight, minimal hybrid fixture, H1-H7 gates, A-vs-B seeded-fault decision test, and cost benchmark."
 tags: [plan, architecture, performance, browser, webgl2, accessibility, replay]
-status: draft
+status: stable
 ---
+
+> **Execution status (2026-12-22):** Completed through M3 on GitHub Actions `ubuntu-22.04` (run `50938393339`). Arm A cleared H7 (`3/3` seeded faults, `0/5` clean false alarms) -> **`STOP_AT_A`** (Arm B not built). See [findings.md](findings.md) for measured results and recommendations.
 
 # 1. Headline Decision, Target, and Baseline
 
