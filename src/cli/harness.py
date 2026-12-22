@@ -59,12 +59,15 @@ def _index_ax_tree(ax_nodes: list[dict]) -> list[dict]:
         name = (node.get("name") or {}).get("value", "")
         value = (node.get("value") or {}).get("value")
         props = {p.get("name"): (p.get("value") or {}).get("value") for p in node.get("properties") or []}
+        valuetext = props.get("valuetext")
+        if valuetext is None and isinstance(value, str) and value:
+            valuetext = value
         out.append(
             {
                 "role": role,
                 "name": name,
                 "value": value,
-                "valuetext": props.get("valuetext"),
+                "valuetext": valuetext,
                 "pressed": props.get("pressed"),
                 "focused": props.get("focused"),
                 "live": props.get("live"),
@@ -215,6 +218,7 @@ def _capture_checkpoint(cdp, name: str) -> dict:
         "whole_blank": is_blank_rgba(whole_rgba),
         "tree": joined,
         "_crop_rgba": crop_bytes,
+        "_whole_rgba": whole_rgba,
     }
 
 
@@ -290,6 +294,39 @@ def run_h2_suite(binary: Path, base_url: str, tmp_base: Path) -> dict:
         a["whole_rgba_sha256"] == b["whole_rgba_sha256"] for a, b in zip(cp1, cp2)
     )
     two_run_png_equal = all(a["whole_png_sha256"] == b["whole_png_sha256"] for a, b in zip(cp1, cp2))
+    per_checkpoint_two_run = []
+    for a, b in zip(cp1, cp2):
+        wdiff = rgba_diff_pixels(a["_whole_rgba"], b["_whole_rgba"])
+        bbox = None
+        if wdiff > 0:
+            w_img = a["viewport"][0]
+            min_x = min_y = 10**9
+            max_x = max_y = -1
+            buf_a, buf_b = a["_whole_rgba"], b["_whole_rgba"]
+            for i in range(0, len(buf_a), 4):
+                if buf_a[i : i + 3] != buf_b[i : i + 3]:
+                    px = (i // 4) % w_img
+                    py = (i // 4) // w_img
+                    if px < min_x:
+                        min_x = px
+                    if py < min_y:
+                        min_y = py
+                    if px > max_x:
+                        max_x = px
+                    if py > max_y:
+                        max_y = py
+            bbox = [min_x, min_y, max_x, max_y]
+        per_checkpoint_two_run.append(
+            {
+                "checkpoint": a["checkpoint"],
+                "state_equal": a["state_hash"] == b["state_hash"],
+                "crop_rgba_equal": a["scene_crop_rgba_sha256"] == b["scene_crop_rgba_sha256"],
+                "whole_rgba_equal": a["whole_rgba_sha256"] == b["whole_rgba_sha256"],
+                "png_equal": a["whole_png_sha256"] == b["whole_png_sha256"],
+                "whole_diff_pixels": wdiff,
+                "whole_diff_bbox": bbox,
+            }
+        )
     none_blank = all(not c["scene_crop_blank"] and not c["whole_blank"] for c in cp1)
 
     # Non-frozen frame check: 0 deg vs 45 deg vs 90 deg must differ substantially
@@ -358,6 +395,7 @@ def run_h2_suite(binary: Path, base_url: str, tmp_base: Path) -> dict:
         "precision_live_ok": precision_live_ok,
         "pointer_pick_ok": pointer_pick_ok,
         "max_landmark_drift_px": max_landmark_drift_px,
+        "per_checkpoint_two_run": per_checkpoint_two_run,
         "errors": {
             "r1_exc": r1["exceptions"],
             "r2_exc": r2["exceptions"],

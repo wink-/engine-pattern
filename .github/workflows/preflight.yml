@@ -119,10 +119,11 @@ jobs:
               for name, s in (h.get("suites") or {}).items():
                   print(f"suite {name}: ok={s.get('ok')}")
                   if name == "h2":
-                      for k in ("browser_version", "webgl_info", "webgpu_status", "two_run_state_equal", "two_run_crop_rgba_equal", "two_run_whole_rgba_equal", "two_run_png_equal", "none_blank", "non_frozen", "pose_diff_pixels", "precision_live_ok", "pointer_pick_ok", "max_landmark_drift_px", "errors"):
+                      for k in ("browser_version", "webgl_info", "webgpu_status", "two_run_state_equal", "two_run_crop_rgba_equal", "two_run_whole_rgba_equal", "two_run_png_equal", "none_blank", "non_frozen", "pose_diff_pixels", "precision_live_ok", "pointer_pick_ok", "max_landmark_drift_px", "per_checkpoint_two_run", "errors"):
                           print(" ", k, ":", s.get(k))
                   elif name == "h3":
                       print("  checks:", json.dumps(s.get("checks"), indent=2))
+                      print("  slider_ax:", s.get("details", {}).get("slider_ax"))
                       print("  errors:", s.get("details", {}).get("exceptions"), s.get("details", {}).get("console_errors"), s.get("details", {}).get("http_errors"))
                   elif name == "h7":
                       print("  decision:", s.get("decision"), "detected:", s.get("arm_a_detected"), "/", s.get("seeded_total"), "false_alarms:", s.get("clean_false_alarms"), "/", s.get("clean_runs"))
